@@ -216,6 +216,48 @@ Morbi dignissim consequat ex, non finibus est faucibus sodales. Integer sed just
         expect(result).toMatchSnapshot();
       });
 
+      it('keeps a nested table inside a FOR row loop', async () => {
+        const template = await fs.promises.readFile(
+          path.join(__dirname, 'fixtures', 'nestedTableForRow.docx')
+        );
+        const result = await createReport({
+          noSandbox,
+          template,
+          data: {
+            rows: [
+              {
+                items: [
+                  { a: 'a1', b: 'b1' },
+                  { a: 'a2', b: 'b2' },
+                ],
+              },
+              { items: [{ a: 'a3', b: 'b3' }] },
+            ],
+          },
+        });
+        const zip = await JSZip.loadAsync(result);
+        const xml = await zip.file('word/document.xml')!.async('string');
+        // outer table plus one inner table per row
+        expect(xml.match(/<w:tbl>/g)).toHaveLength(3);
+        expect(xml.match(/Header A/g)).toHaveLength(2);
+        const texts = Array.from(
+          xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g),
+          m => m[1]
+        );
+        expect(texts).toEqual([
+          'Header A',
+          'Header B',
+          'a1',
+          'b1',
+          'a2',
+          'b2',
+          'Header A',
+          'Header B',
+          'a3',
+          'b3',
+        ]);
+      });
+
       it('08b Processes 1-level IF-ROW loops', async () => {
         const template = await fs.promises.readFile(
           path.join(__dirname, 'fixtures', 'if-row1.docx')
