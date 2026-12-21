@@ -314,10 +314,14 @@ export async function walkTemplate(
         // If the last generated output node is a table row, and it is set to be deleted,
         // don't delete if it has exactly one nested row (i.e. within nested table)
         if (tag === 'w:tr' && fRemoveNode) {
-          fRemoveNode =
-            nodeIn._children.filter(
-              child => !child._fTextNode && child._tag === 'w:tr'
-            ).length !== 1;
+          fRemoveNode = !nodeOut._children.some(
+            cell =>
+              !cell._fTextNode &&
+              cell._tag === 'w:tc' &&
+              cell._children.some(
+                child => !child._fTextNode && child._tag === 'w:tbl'
+              )
+          );
         }
 
         // If the last generated output node is a table column, and it is set to be deleted,
