@@ -196,6 +196,17 @@ const findParentPorTrNode = (node: Node) => {
   return resultNode;
 };
 
+const findAncestor = (node: Node | undefined, tag: string) => {
+  while (node && (node._fTextNode || node._tag !== tag)) node = node._parent;
+  return node;
+};
+
+// Returns the sibling of `sibling` that is or contains `node`, if any
+const findSiblingWith = (node: Node | undefined, sibling: Node) => {
+  while (node && node._parent !== sibling._parent) node = node._parent;
+  return node;
+};
+
 export async function walkTemplate(
   data: ReportData | undefined,
   template: Node,
@@ -207,6 +218,7 @@ export async function walkTemplate(
   let nodeOut: Node = out;
   let move;
   let deltaJump = 0;
+  let resumeNode: Node | undefined;
   const errors: Error[] = [];
 
   let loopCount = 0;
@@ -218,7 +230,23 @@ export async function walkTemplate(
     // =============================================
     // Move input node pointer
     // =============================================
-    if (ctx.fJump) {
+    if (
+      ctx.fJump &&
+      curLoop &&
+      findAncestor(curLoop.cmdNode, 'w:p') === findAncestor(nodeIn, 'w:p') &&
+      findAncestor(curLoop.cmdNode, 'w:r') !== findAncestor(nodeIn, 'w:r')
+    ) {
+      // The loop ends in another run of the same paragraph: add a new copy of the run with
+      // the FOR/IF command (or of the hyperlink it's in, etc.) and resume at the command
+      while (!findSiblingWith(curLoop.cmdNode, nodeIn)) {
+        nodeIn = nodeIn._parent!;
+        nodeOut = nodeOut._parent!;
+        ctx.level -= 1;
+      }
+      resumeNode = curLoop.cmdNode;
+      ctx.fJump = false;
+      move = 'SIDE';
+    } else if (ctx.fJump) {
       if (!curLoop) throw new InternalError('jumping while curLoop is null');
       // TODO: comment debug statements back out, as creating the debug string creates overhead.
       logger.debug(
@@ -263,6 +291,12 @@ export async function walkTemplate(
       nodeIn = parent;
       ctx.level -= 1;
       move = 'UP';
+    }
+
+    // Skip what precedes the command to resume at, except for its run properties
+    if (resumeNode && (nodeIn._fTextNode || nodeIn._tag !== 'w:rPr')) {
+      nodeIn = findSiblingWith(resumeNode, nodeIn) || nodeIn;
+      if (nodeIn === resumeNode) resumeNode = undefined;
     }
 
     logger.debug(
@@ -896,6 +930,7 @@ const processForIf = async (
         );
     }
     ctx.loops.push({
+      cmdNode: node,
       refNode: node,
       refNodeLevel: ctx.level,
       varName,

@@ -15,6 +15,29 @@ const LONG_TEXT = `Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed 
 Nullam hendrerit quam sit amet nunc tincidunt dictum. Praesent hendrerit at quam ac fermentum. Donec rutrum enim lacus, mollis imperdiet ex posuere ac. Sed vel ullamcorper massa. Duis non posuere mauris. Etiam purus turpis, fermentum a rhoncus et, rutrum in nisl. Aliquam pharetra sit amet lectus sed bibendum. Sed sem ipsum, placerat a nisl vitae, pharetra mattis libero. Nunc finibus purus id consectetur sagittis. Pellentesque ornare egestas lacus, in blandit diam facilisis eget. Morbi nec ligula id ligula tincidunt tincidunt vulputate id erat. Quisque ut eros et sem pharetra placerat a vel leo. Praesent accumsan neque imperdiet, facilisis ipsum interdum, aliquam mi. Sed posuere purus eu sagittis aliquam.\n
 Morbi dignissim consequat ex, non finibus est faucibus sodales. Integer sed justo mollis, fringilla ipsum tempor, laoreet elit. Nullam iaculis finibus nulla a commodo. Curabitur nec suscipit velit, vitae lobortis mauris. Integer ac bibendum quam, eget pretium justo. Ut finibus, sem sed pharetra dictum, metus mauris tristique justo, sed congue erat mi a leo. Aliquam dui arcu, gravida quis magna ac, volutpat blandit felis. Morbi quis lobortis tortor. Cras pulvinar feugiat metus nec commodo. Sed sollicitudin risus vel risus finibus, sit amet pretium sapien fermentum. Nulla accumsan ullamcorper felis, quis tempor dolor. Praesent blandit ullamcorper pretium. Ut viverra molestie dui.`;
 
+const paragraph = (...runs: string[]) =>
+  `<w:p>${runs.map(o => `<w:r><w:t>${o}</w:t></w:r>`).join('')}</w:p>`;
+
+const renderBody = async (body: string, options: Partial<UserOptions>) => {
+  const zip = await JSZip.loadAsync(
+    await fs.promises.readFile(path.join(__dirname, 'fixtures', 'noQuery.docx'))
+  );
+  zip.file(
+    'word/document.xml',
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`
+  );
+  const report = await createReport({
+    cmdDelimiter: ['{{', '}}'],
+    indentXml: false,
+    ...options,
+    template: await zip.generateAsync({ type: 'nodebuffer' }),
+  });
+  const xml = await (await JSZip.loadAsync(report))
+    .file('word/document.xml')!
+    .async('text');
+  return { xml, text: xml.replace(/<[^>]*>/g, '') };
+};
+
 ['noSandbox', 'sandbox'].forEach(sbStatus => {
   const noSandbox = sbStatus === 'sandbox' ? false : true;
 
@@ -1399,6 +1422,58 @@ Morbi dignissim consequat ex, non finibus est faucibus sodales. Integer sed just
           'XML'
         );
         expect(result).toMatchSnapshot();
+      });
+
+      it('does not repeat the text before an inline IF (issue #337)', async () => {
+        const body = paragraph(
+          'our {{IF p === 1}}',
+          'oral{{END-IF}}{{IF p === 2}}',
+          'written{{END-IF}} contract'
+        );
+        const render = async (p: number) =>
+          (await renderBody(body, { noSandbox, data: { p } })).text;
+        expect(await render(1)).toBe('our oral contract');
+        expect(await render(2)).toBe('our written contract');
+        expect(await render(3)).toBe('our  contract');
+      });
+
+      it('does not repeat the text before an inline FOR', async () => {
+        const body = paragraph(
+          'Items: {{FOR x IN xs}}',
+          '{{$x}}{{IF $x > 1}}',
+          '!',
+          '{{END-IF}}, ',
+          '{{END-FOR x}}end'
+        );
+        const render = async (xs: number[]) =>
+          (await renderBody(body, { noSandbox, data: { xs } })).text;
+        expect(await render([])).toBe('Items: end');
+        expect(await render([1, 2, 3])).toBe('Items: 1, 2!, 3!, end');
+      });
+
+      it('repeats the run (and hyperlink) of an inline FOR without its previous content', async () => {
+        const link =
+          '<w:hyperlink><w:r><w:rPr><w:b/></w:rPr><w:t>go</w:t><w:br/><w:t>{{FOR x IN xs}}{{IF x}}{{$x}}</w:t></w:r></w:hyperlink>';
+        const body = paragraph('{{END-IF}}{{END-FOR x}}.').replace(
+          '<w:p>',
+          `<w:p>${link}`
+        );
+        const { xml, text } = await renderBody(body, {
+          noSandbox,
+          data: { x: true, xs: [1, 2] },
+        });
+        expect(text).toBe('go12.');
+        expect(xml.match(/<w:br\/>/g)).toHaveLength(1);
+        expect(xml).toMatch(
+          /<w:hyperlink><w:r><w:rPr><w:b\/><\/w:rPr>(<w:t [^>]*><\/w:t>)*<w:t [^>]*>2</
+        );
+      });
+
+      it('keeps the text before an IF that ends in another paragraph', async () => {
+        const body =
+          paragraph('a {{IF x}}', 'b ') + paragraph('c ', '{{END-IF}}d');
+        const { text } = await renderBody(body, { noSandbox, data: { x: 1 } });
+        expect(text).toBe('a b c d');
       });
     });
   });

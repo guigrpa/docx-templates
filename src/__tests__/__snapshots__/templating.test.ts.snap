@@ -32690,7 +32690,8 @@ exports[`noSandbox Template processing treats existing text near nested FOR loop
       </w:r>
       <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
-        <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:proofErr w:type="gramEnd"/>
@@ -32738,6 +32739,8 @@ exports[`noSandbox Template processing treats existing text near nested FOR loop
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -32771,6 +32774,8 @@ exports[`noSandbox Template processing treats existing text near nested FOR loop
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -32819,7 +32824,8 @@ exports[`noSandbox Template processing treats existing text near nested FOR loop
       </w:r>
       <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
-        <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:proofErr w:type="gramEnd"/>
@@ -32867,6 +32873,8 @@ exports[`noSandbox Template processing treats existing text near nested FOR loop
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -32900,6 +32908,8 @@ exports[`noSandbox Template processing treats existing text near nested FOR loop
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -65857,7 +65867,8 @@ exports[`sandbox Template processing treats existing text near nested FOR loops 
       </w:r>
       <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
-        <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:proofErr w:type="gramEnd"/>
@@ -65905,6 +65916,8 @@ exports[`sandbox Template processing treats existing text near nested FOR loops 
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -65938,6 +65951,8 @@ exports[`sandbox Template processing treats existing text near nested FOR loops 
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -65986,7 +66001,8 @@ exports[`sandbox Template processing treats existing text near nested FOR loops 
       </w:r>
       <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
-        <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidR="0003395A" w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:proofErr w:type="gramEnd"/>
@@ -66034,6 +66050,8 @@ exports[`sandbox Template processing treats existing text near nested FOR loops 
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
@@ -66067,6 +66085,8 @@ exports[`sandbox Template processing treats existing text near nested FOR loops 
       </w:r>
       <w:r w:rsidR="007A7A6F">
         <w:t xml:space="preserve"></w:t>
+      </w:r>
+      <w:r w:rsidRPr="0003395A">
         <w:t xml:space="preserve"></w:t>
       </w:r>
       <w:r>
