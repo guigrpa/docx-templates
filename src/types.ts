@@ -231,6 +231,7 @@ type BufferStatus = {
 
 type VarValue = unknown;
 export type LoopStatus = {
+  cmdNode: Node;
   refNode: Node;
   refNodeLevel: number;
   varName: string;
