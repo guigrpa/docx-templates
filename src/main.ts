@@ -264,8 +264,8 @@ async function createReport(
       zip,
       createOptions.indentXml
     );
-    await processLinks(links2, mainDocument, zip, createOptions.indentXml);
-    await processHtmls(htmls2, mainDocument, zip, createOptions.indentXml);
+    await processLinks(links2, documentComponent, zip, createOptions.indentXml);
+    await processHtmls(htmls2, documentComponent, zip, createOptions.indentXml);
   }
 
   // Process [Content_Types].xml
