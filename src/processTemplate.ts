@@ -156,6 +156,35 @@ export function findHighestImgId(mainDoc: Node): number {
   return 0;
 }
 
+const COMMENT_ANCHOR_TAGS = [
+  'w:commentRangeStart',
+  'w:commentRangeEnd',
+  'w:commentReference',
+];
+
+// A comment can only be anchored once in a document: Word reports unreadable content
+// when several anchors share the same ID, which is what we get when a FOR loop repeats
+// a commented fragment. Keep the first anchor of each kind and remove the others.
+// This must run on the finished report, since nodes may still be removed while walking.
+function removeDuplicateCommentAnchors(report: Node): void {
+  const seen = new Set<string>();
+  const visit = (node: Node) => {
+    if (!node._children.length) return;
+    node._children = node._children.filter(child => {
+      if (child._fTextNode || !COMMENT_ANCHOR_TAGS.includes(child._tag)) {
+        visit(child);
+        return true;
+      }
+      const key = `${child._tag}:${child._attrs['w:id']}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      visit(child);
+      return true;
+    });
+  };
+  visit(report);
+}
+
 const debugPrintNode = (node: Node) =>
   JSON.stringify(
     node._fTextNode
@@ -555,6 +584,8 @@ export async function walkTemplate(
       status: 'errors',
       errors,
     };
+
+  removeDuplicateCommentAnchors(out);
 
   return {
     status: 'success',

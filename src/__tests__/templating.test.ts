@@ -130,6 +130,99 @@ Morbi dignissim consequat ex, non finibus est faucibus sodales. Integer sed just
         expect(result).toMatchSnapshot();
       });
 
+      describe('Comments in FOR loops (issue #324)', () => {
+        const start = (id: number) => `<w:commentRangeStart w:id="${id}"/>`;
+        const end = (id: number) => `<w:commentRangeEnd w:id="${id}"/>`;
+        const ref = (id: number) =>
+          `<w:r><w:commentReference w:id="${id}"/></w:r>`;
+        const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+        const par = (...content: string[]) => `<w:p>${content.join('')}</w:p>`;
+
+        const render = async (body: string, companies: string[]) => {
+          const zip = await JSZip.loadAsync(
+            await fs.promises.readFile(
+              path.join(__dirname, 'fixtures', 'for1.docx')
+            )
+          );
+          const xml =
+            (await zip.file('word/document.xml')?.async('text')) ?? '';
+          zip.file(
+            'word/document.xml',
+            xml.replace(
+              /<w:body>.*<\/w:body>/s,
+              () => `<w:body>${body}</w:body>`
+            )
+          );
+          return createReport(
+            {
+              noSandbox,
+              template: await zip.generateAsync({ type: 'nodebuffer' }),
+              data: { companies },
+              indentXml: false,
+            },
+            'XML'
+          );
+        };
+        const anchors = (xml: string) =>
+          xml.match(/<w:comment(RangeStart|RangeEnd|Reference)[^>]*>/g) ?? [];
+        const anchorsOf = (id: number) => [
+          `<w:commentRangeStart w:id="${id}"/>`,
+          `<w:commentRangeEnd w:id="${id}"/>`,
+          `<w:commentReference w:id="${id}"/>`,
+        ];
+
+        it('anchors a repeated comment only once', async () => {
+          const xml = await render(
+            par(start(0), run('Before'), end(0), ref(0)) +
+              par(run('+++FOR c IN companies+++')) +
+              par(start(1), run('+++INS $c+++'), end(1), ref(1)) +
+              par(start(2), run('Other'), end(2), ref(2)) +
+              par(run('+++END-FOR c+++')),
+            ['FIRST', 'SECOND', 'THIRD']
+          );
+          expect(anchors(xml)).toEqual([
+            ...anchorsOf(0),
+            ...anchorsOf(1),
+            ...anchorsOf(2),
+          ]);
+          expect(xml.match(/FIRST|SECOND|THIRD|Other/g)).toEqual([
+            'FIRST',
+            'Other',
+            'SECOND',
+            'Other',
+            'THIRD',
+            'Other',
+          ]);
+        });
+
+        it('handles comments that start or end outside the loop', async () => {
+          const xml = await render(
+            par(start(0), run('Before')) +
+              par(run('+++FOR c IN companies+++')) +
+              par(run('+++INS $c+++'), end(0), ref(0), start(1)) +
+              par(run('+++END-FOR c+++')) +
+              par(run('After'), end(1), ref(1)),
+            ['FIRST', 'SECOND']
+          );
+          expect(anchors(xml)).toEqual([...anchorsOf(0), ...anchorsOf(1)]);
+          expect(xml).toContain('SECOND');
+        });
+
+        it('keeps the first anchor in document order across different depths', async () => {
+          const xml = await render(
+            par(start(0), run('FIRST'), end(0), ref(0)) +
+              start(0) +
+              par(run('SECOND')) +
+              end(0),
+            ['FIRST']
+          );
+          expect(anchors(xml)).toEqual(anchorsOf(0));
+          expect(xml).toMatch(
+            /<w:commentRangeStart w:id="0"\/>.*?FIRST.*?<w:commentRangeEnd w:id="0"\/>.*?<w:commentReference w:id="0"\/>/
+          );
+        });
+      });
+
       it('06 Processes 2-level FOR loops', async () => {
         const template = await fs.promises.readFile(
           path.join(__dirname, 'fixtures', 'for2.docx')
