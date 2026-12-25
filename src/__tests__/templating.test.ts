@@ -786,6 +786,55 @@ Morbi dignissim consequat ex, non finibus est faucibus sodales. Integer sed just
         ]);
       });
 
+      it('Processes HTML and LINK commands in headers and footers (issue #422)', async () => {
+        const template = await JSZip.loadAsync(
+          await fs.promises.readFile(
+            path.join(__dirname, 'fixtures', 'insertInHeaderAndFooter.docx')
+          )
+        );
+        const parts = ['document', 'header2', 'footer2'];
+        const readPart = async (zip: JSZip, filePath: string) =>
+          (await zip.file(filePath)?.async('text')) ?? '';
+        for (const part of parts) {
+          const xml = await readPart(template, `word/${part}.xml`);
+          const commands = [
+            `+++HTML '<body>html in ${part}</body>'+++`,
+            `+++LINK ({ url: 'https://example.com/${part}' })+++`,
+          ];
+          const paragraphs = commands
+            .map(cmd => `<w:p><w:r><w:t>${cmd}</w:t></w:r></w:p>`)
+            .join('')
+            .replace(/<(\/?body)>/g, '&lt;$1&gt;');
+          template.file(
+            `word/${part}.xml`,
+            xml.replace(/<w:p[ >].*<\/w:p>/s, () => paragraphs)
+          );
+        }
+
+        const report = await JSZip.loadAsync(
+          await createReport({
+            noSandbox,
+            template: await template.generateAsync({ type: 'nodebuffer' }),
+            data: {},
+          })
+        );
+
+        // Relationship IDs are resolved against the part that uses them.
+        for (const part of parts) {
+          const xml = await readPart(report, `word/${part}.xml`);
+          const rels = await readPart(report, `word/_rels/${part}.xml.rels`);
+          const target = (id?: string) =>
+            rels.match(new RegExp(`Id="${id}"[^>]* Target="([^"]*)"`))?.[1];
+
+          const htmlId = xml.match(/<w:altChunk r:id="([^"]*)"/)?.[1];
+          expect(await readPart(report, `word/${target(htmlId)}`)).toContain(
+            `html in ${part}`
+          );
+          const linkId = xml.match(/<w:hyperlink r:id="([^"]*)"/)?.[1];
+          expect(target(linkId)).toBe(`https://example.com/${part}`);
+        }
+      });
+
       it('40 Throws on invalid command', async () => {
         const template = await fs.promises.readFile(
           path.join(__dirname, 'fixtures', 'invalidCommand.docx')
