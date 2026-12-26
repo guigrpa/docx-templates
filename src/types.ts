@@ -227,6 +227,8 @@ type BufferStatus = {
   text: string;
   cmds: string;
   fInsertedText: boolean;
+  openBlocks?: number;
+  fClosesOuterBlock?: boolean;
 };
 
 type VarValue = unknown;

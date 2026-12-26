@@ -1386,6 +1386,229 @@ Morbi dignissim consequat ex, non finibus est faucibus sodales. Integer sed just
         expect(result).toMatchSnapshot();
       });
 
+      it('Preserves table cells and rows that only contain a drawing (issue #379)', async () => {
+        const zip = await JSZip.loadAsync(
+          await fs.promises.readFile(
+            path.join(__dirname, 'fixtures', 'anchor-empty.docx')
+          )
+        );
+        const xml = (await zip.file('word/document.xml')?.async('text')) ?? '';
+        const drawing = '<w:drawing><wp:inline/></w:drawing>';
+        const par = (content: string) => `<w:p><w:r>${content}</w:r></w:p>`;
+        const table = (condition: string) =>
+          '<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="9062" w:type="dxa"/></w:tcPr>' +
+          par(`<w:t>+++IF ${condition}+++</w:t>`) +
+          par(drawing) +
+          par('<w:t>+++END-IF+++</w:t>') +
+          '<w:p/></w:tc></w:tr></w:tbl>';
+        const render = async (condition: string) => {
+          zip.file(
+            'word/document.xml',
+            xml.replace(
+              /<w:body>.*<\/w:body>/s,
+              () => `<w:body>${table(condition)}<w:p/></w:body>`
+            )
+          );
+          return createReport(
+            {
+              noSandbox,
+              template: await zip.generateAsync({ type: 'nodebuffer' }),
+              data: {},
+            },
+            'XML'
+          );
+        };
+
+        const shown = await render('true');
+        expect(shown.match(/<w:(tr|tc|drawing)>/g)).toEqual([
+          '<w:tr>',
+          '<w:tc>',
+          '<w:drawing>',
+        ]);
+
+        const hidden = await render('false');
+        expect(hidden).not.toMatch(/<w:(tr|tc|drawing)>/);
+      });
+
+      it.each([
+        ['+++IF false+++', '+++END-IF+++', 0],
+        ['+++IF true+++', '+++END-IF+++', 1],
+        ['+++FOR i IN []+++', '+++END-FOR i+++', 0],
+        ['+++FOR i IN [1, 2]+++', '+++END-FOR i+++', 2],
+      ])(
+        'Renders a drawing between %s and %s in the same paragraph %i times (issue #379)',
+        async (startCmd, endCmd, count) => {
+          const zip = await JSZip.loadAsync(
+            await fs.promises.readFile(
+              path.join(__dirname, 'fixtures', 'anchor-empty.docx')
+            )
+          );
+          const xml =
+            (await zip.file('word/document.xml')?.async('text')) ?? '';
+          const run = (content: string) => `<w:r>${content}</w:r>`;
+          const par =
+            '<w:p>' +
+            run(`<w:t>${startCmd}</w:t>`) +
+            run('<w:drawing><wp:inline/></w:drawing>') +
+            run(`<w:t>${endCmd}</w:t>`) +
+            '</w:p>';
+          // Inside and outside a table
+          const body = `<w:tbl><w:tr><w:tc>${par}</w:tc></w:tr></w:tbl>${par}`;
+          zip.file(
+            'word/document.xml',
+            xml.replace(
+              /<w:body>.*<\/w:body>/s,
+              () => `<w:body>${body}</w:body>`
+            )
+          );
+          const result = await createReport(
+            {
+              noSandbox,
+              template: await zip.generateAsync({ type: 'nodebuffer' }),
+              data: {},
+            },
+            'XML'
+          );
+          expect(result.match(/<w:drawing>/g) ?? []).toHaveLength(2 * count);
+        }
+      );
+
+      it.each([
+        ['row loop', 'FOR', 'row'],
+        ['column loop', 'FOR', 'column'],
+      ])(
+        'Still removes the command cells of a %s that hold a fixed drawing (issue #379)',
+        async (_name, _cmd, kind) => {
+          const zip = await JSZip.loadAsync(
+            await fs.promises.readFile(
+              path.join(__dirname, 'fixtures', 'anchor-empty.docx')
+            )
+          );
+          const xml =
+            (await zip.file('word/document.xml')?.async('text')) ?? '';
+          const par = (text: string, extra = '') =>
+            `<w:p><w:r><w:t>${text}</w:t></w:r>${extra}</w:p>`;
+          const logo = '<w:r><w:drawing><wp:inline/></w:drawing></w:r>';
+          const tc = (content: string) =>
+            `<w:tc><w:tcPr><w:tcW w:w="100" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
+          const open = tc(par('+++FOR i IN [1, 2]+++', logo));
+          const value = tc(par('+++INS $i+++'));
+          const close = tc(par('+++END-FOR i+++', logo));
+          const rows =
+            kind === 'row' ? [open, value, close] : [open + value + close];
+          const table = `<w:tbl>${rows
+            .map(r => `<w:tr>${r}</w:tr>`)
+            .join('')}</w:tbl>`;
+          zip.file(
+            'word/document.xml',
+            xml.replace(
+              /<w:body>.*<\/w:body>/s,
+              () => `<w:body>${table}<w:p/></w:body>`
+            )
+          );
+          const result = await createReport(
+            {
+              noSandbox,
+              template: await zip.generateAsync({ type: 'nodebuffer' }),
+              data: {},
+            },
+            'XML'
+          );
+          expect(result).not.toContain('<w:drawing>');
+          expect(result.match(/<w:tcPr>/g)).toHaveLength(2);
+        }
+      );
+
+      it('Removes mc:AlternateContent inside a false inline IF (issue #379)', async () => {
+        const zip = await JSZip.loadAsync(
+          await fs.promises.readFile(
+            path.join(__dirname, 'fixtures', 'anchor-empty.docx')
+          )
+        );
+        const xml = (await zip.file('word/document.xml')?.async('text')) ?? '';
+        const body =
+          '<w:p><w:r><w:t>keep</w:t></w:r>' +
+          '<w:r><w:t>+++IF false+++</w:t></w:r>' +
+          '<w:r><mc:AlternateContent><mc:Choice Requires="wps">' +
+          '<w:drawing><wp:inline/></w:drawing></mc:Choice>' +
+          '<mc:Fallback><w:pict/></mc:Fallback></mc:AlternateContent></w:r>' +
+          '<w:r><w:t>+++END-IF+++</w:t></w:r></w:p>';
+        zip.file(
+          'word/document.xml',
+          xml.replace(/<w:body>.*<\/w:body>/s, () => `<w:body>${body}</w:body>`)
+        );
+        const result = await createReport(
+          {
+            noSandbox,
+            template: await zip.generateAsync({ type: 'nodebuffer' }),
+            data: {},
+          },
+          'XML'
+        );
+        expect(result).not.toContain('<mc:AlternateContent');
+        expect(result).not.toContain('<w:drawing>');
+        expect(result).not.toContain('<w:pict');
+      });
+
+      it('Keeps paragraphs with a fixed drawing next to IF and END-IF (issue #379)', async () => {
+        const zip = await JSZip.loadAsync(
+          await fs.promises.readFile(
+            path.join(__dirname, 'fixtures', 'anchor-empty.docx')
+          )
+        );
+        const xml = (await zip.file('word/document.xml')?.async('text')) ?? '';
+        const logo = '<w:r><w:drawing><wp:inline/></w:drawing></w:r>';
+        const body =
+          `<w:p>${logo}<w:r><w:t>+++IF true+++</w:t></w:r></w:p>` +
+          '<w:p><w:r><w:t>ok</w:t></w:r></w:p>' +
+          `<w:p><w:r><w:t>+++END-IF+++</w:t></w:r>${logo}</w:p>`;
+        zip.file(
+          'word/document.xml',
+          xml.replace(/<w:body>.*<\/w:body>/s, () => `<w:body>${body}</w:body>`)
+        );
+        const result = await createReport(
+          {
+            noSandbox,
+            template: await zip.generateAsync({ type: 'nodebuffer' }),
+            data: {},
+          },
+          'XML'
+        );
+        expect(result.match(/<w:drawing>/g)).toHaveLength(2);
+      });
+
+      it('Keeps a body cell with a fixed drawing and an ignored END-FOR (issue #379)', async () => {
+        const zip = await JSZip.loadAsync(
+          await fs.promises.readFile(
+            path.join(__dirname, 'fixtures', 'anchor-empty.docx')
+          )
+        );
+        const xml = (await zip.file('word/document.xml')?.async('text')) ?? '';
+        const row = (content: string) =>
+          `<w:tr><w:tc><w:tcPr><w:tcW w:w="100" w:type="dxa"/></w:tcPr><w:p>${content}</w:p></w:tc></w:tr>`;
+        const body =
+          '<w:tbl>' +
+          row('<w:r><w:t>+++FOR i IN [1, 2]+++</w:t></w:r>') +
+          row(
+            '<w:r><w:drawing><wp:inline/></w:drawing></w:r><w:r><w:t>+++END-FOR other+++</w:t></w:r>'
+          ) +
+          row('<w:r><w:t>+++END-FOR i+++</w:t></w:r>') +
+          '</w:tbl><w:p/>';
+        zip.file(
+          'word/document.xml',
+          xml.replace(/<w:body>.*<\/w:body>/s, () => `<w:body>${body}</w:body>`)
+        );
+        const result = await createReport(
+          {
+            noSandbox,
+            template: await zip.generateAsync({ type: 'nodebuffer' }),
+            data: {},
+          },
+          'XML'
+        );
+        expect(result.match(/<w:drawing>/g)).toHaveLength(2);
+      });
+
       it('Removes everything within a block that evaluates to false', async () => {
         const template = await fs.promises.readFile(
           path.join(__dirname, 'fixtures', 'falsy-block.docx')

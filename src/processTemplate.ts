@@ -283,7 +283,9 @@ export async function walkTemplate(
         (tag === 'w:p' ||
           tag === 'w:tbl' ||
           tag === 'w:tr' ||
-          tag === 'w:tc') &&
+          tag === 'w:tc' ||
+          tag === 'w:drawing' ||
+          tag === 'mc:AlternateContent') &&
         isLoopExploring(ctx)
       ) {
         fRemoveNode = true;
@@ -294,9 +296,13 @@ export async function walkTemplate(
         fRemoveNode =
           buffers.text === '' && buffers.cmds !== '' && !buffers.fInsertedText;
 
-        // If the last generated output node is a paragraph, and it is set to be deleted,
-        // don't delete if it contains drawing elements (wp:anchor, wp:inline, w:drawing)
-        if (tag === 'w:p' && fRemoveNode) {
+        // If the last generated output node is set to be deleted, don't delete if it
+        // contains drawing elements (wp:anchor, wp:inline, w:drawing). Rows and cells that
+        // only open or close an IF/FOR block must be deleted anyway.
+        const fHoldsBlockLimit =
+          tag !== 'w:p' &&
+          (!!buffers.openBlocks || !!buffers.fClosesOuterBlock);
+        if (fRemoveNode && !fHoldsBlockLimit) {
           const hasDrawingElements = (node: Node): boolean => {
             if (node._fTextNode) return false;
             if (
@@ -905,6 +911,10 @@ const processForIf = async (
       // (if we don't do it like this, we could not run empty loops!)
       idx: -1,
     });
+    BufferKeys.forEach(key => {
+      const buf = ctx.buffers[key];
+      buf.openBlocks = (buf.openBlocks || 0) + 1;
+    });
   }
   logLoop(ctx.loops);
 };
@@ -963,6 +973,11 @@ const processEndForIf = (
     throw new InvalidCommandError('Invalid command', cmd);
   }
 
+  BufferKeys.forEach(key => {
+    const buf = ctx.buffers[key];
+    if (!buf.openBlocks) buf.fClosesOuterBlock = true;
+  });
+
   // Get the next item in the loop
   const nextIdx = curLoop.idx + 1;
   const nextItem = curLoop.loopOver[nextIdx];
@@ -975,6 +990,10 @@ const processEndForIf = (
   } else {
     // loop finished
     ctx.loops.pop();
+    BufferKeys.forEach(key => {
+      const buf = ctx.buffers[key];
+      if (buf.openBlocks) buf.openBlocks -= 1;
+    });
   }
 };
 
