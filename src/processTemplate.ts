@@ -736,7 +736,9 @@ const processCmd: CommandProcessor = async (
           cmdRest,
           ctx
         );
-        if (pars != null) await processLink(ctx, pars);
+        if (pars != null) {
+          await processLink(ctx, validateLinkPars(pars, cmd));
+        }
       }
 
       // HTML <code>
@@ -1134,8 +1136,25 @@ function getImageData(imagePars: ImagePars): Image {
   return { extension, data };
 }
 
-const processLink = async (ctx: Context, linkPars: LinkPars) => {
-  const { url, label = url } = linkPars;
+function validateLinkPars(
+  pars: LinkPars,
+  cmd: string
+): { url: string; label: string } {
+  const { url, label = url } = pars;
+  if (typeof url !== 'string' || typeof label !== 'string') {
+    throw new InvalidCommandError(
+      "LINK expects an object with a 'url' string and an optional 'label' string, wrapped in parentheses",
+      cmd
+    );
+  }
+  return { url, label };
+}
+
+const processLink = async (
+  ctx: Context,
+  linkPars: { url: string; label: string }
+) => {
+  const { url, label } = linkPars;
   ctx.linkId += 1;
   const id = String(ctx.linkId);
   const relId = `link${id}`;

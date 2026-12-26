@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import QR from 'qrcode';
+import JSZip from 'jszip';
 import { createReport } from '../index';
 import { setDebugLogSink } from '../debug';
 import {
@@ -417,6 +418,112 @@ describe('errors from different realms', () => {
     expect(commandExecutionError.err.message).toBe(
       'nonExistentVariable is not defined'
     );
+  });
+});
+
+describe('invalid LINK parameters (issue #378)', () => {
+  const createTemplate = async (command: string) => {
+    const zip = await JSZip.loadAsync(
+      await fs.promises.readFile(path.join(__dirname, 'fixtures', 'links.docx'))
+    );
+    const xml = (await zip.file('word/document.xml')?.async('text')) ?? '';
+    zip.file(
+      'word/document.xml',
+      xml.replace(
+        /<w:body>.*<\/w:body>/s,
+        () =>
+          `<w:body><w:p><w:r><w:t>+++${command}+++</w:t></w:r></w:p></w:body>`
+      )
+    );
+    return zip.generateAsync({ type: 'nodebuffer' });
+  };
+
+  [true, false].forEach(noSandbox => {
+    describe(`${noSandbox ? 'noSandbox' : 'sandbox'}`, () => {
+      it.each([
+        "LINK {url: 'https://example.com'}",
+        "LINK 'https://example.com'",
+        "LINK ({ label: 'Example' })",
+        'LINK ({ url: 123 })',
+        "LINK ({ url: 123, label: 'Example' })",
+        "LINK ({ url: 'https://example.com', label: null })",
+        "LINK ({ url: 'https://example.com', label: 123 })",
+      ])('throws InvalidCommandError for %s', async command => {
+        const template = await createTemplate(command);
+        const err = await getError<InvalidCommandError>(() =>
+          createReport({ noSandbox, template, data: {} })
+        );
+        expect(err).toBeInstanceOf(InvalidCommandError);
+        expect(err.command).toBe(command);
+        expect(err.message).toContain(
+          "LINK expects an object with a 'url' string and an optional 'label' string"
+        );
+        expect(err.message).toContain(command);
+      });
+
+      it('allows an empty string url', async () => {
+        const template = await createTemplate(
+          "LINK ({ url: '', label: 'Empty' })"
+        );
+        const xml = await createReport(
+          { noSandbox, template, data: {} },
+          'XML'
+        );
+        expect(xml).toContain('Empty');
+      });
+
+      it('reads url and label getters only once', async () => {
+        const template = await createTemplate('LINK link');
+        let urlReads = 0;
+        let labelReads = 0;
+        const link = {
+          get url() {
+            urlReads += 1;
+            return urlReads === 1 ? 'https://example.com' : undefined;
+          },
+          get label() {
+            labelReads += 1;
+            return 'Once';
+          },
+        };
+        const xml = await createReport(
+          { noSandbox, template, data: { link } },
+          'XML'
+        );
+        expect(urlReads).toBe(1);
+        expect(labelReads).toBe(1);
+        expect(xml).toContain('Once');
+      });
+
+      it('collects the error when failFast is false', async () => {
+        const template = await createTemplate(
+          "LINK {url: 'https://example.com'}+++ +++INS missing"
+        );
+        const errors = await getError<Error[]>(() =>
+          createReport({ noSandbox, template, data: {}, failFast: false })
+        );
+        expect(errors).toHaveLength(2);
+        expect(errors[0]).toBeInstanceOf(InvalidCommandError);
+        expect(errors[1]).toBeInstanceOf(CommandExecutionError);
+      });
+
+      it('passes the error to the custom errorHandler', async () => {
+        const template = await createTemplate(
+          "LINK {url: 'https://example.com'}"
+        );
+        const xml = await createReport(
+          {
+            noSandbox,
+            template,
+            data: {},
+            errorHandler: err =>
+              err instanceof InvalidCommandError ? 'invalid link' : 'other',
+          },
+          'XML'
+        );
+        expect(xml).toContain('invalid link');
+      });
+    });
   });
 });
 
