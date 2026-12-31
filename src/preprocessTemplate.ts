@@ -21,9 +21,15 @@ const preprocessTemplate = (
       node._attrs['xml:space'] = 'preserve';
     }
 
-    // Add a space if we reach a new `w:p` tag and there's an open node (hence, in a command)
+    // A command can span paragraphs, but a partial opening delimiter is text.
     if (!node._fTextNode && node._tag === 'w:p' && openNode) {
-      openNode._text += ' ';
+      if (fCmd) {
+        openNode._text += ' ';
+      } else {
+        openNode._text += delimiter[0].slice(0, idxDelimiter);
+        idxDelimiter = 0;
+        openNode = null;
+      }
     }
 
     // Process text nodes inside `w:t` tags
@@ -102,6 +108,9 @@ const preprocessTemplate = (
       }
       if (!fFound) node = null;
     }
+  }
+  if (openNode && !fCmd) {
+    openNode._text += delimiter[0].slice(0, idxDelimiter);
   }
   return template;
 };
